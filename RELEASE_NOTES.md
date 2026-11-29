@@ -1,3 +1,4 @@
+- Correct convex/concave classification of simple 2D polygons, independently of winding and starting vertex, including collinear boundary vertices; legacy all-collinear behavior is unchanged.
 - Update to .NET 10
 
 ### 5.3.28
