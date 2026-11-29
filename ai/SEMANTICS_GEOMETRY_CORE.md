@@ -166,6 +166,18 @@ cell, but not `Unit`. Other pairs involving `Invalid` use `BoundingBox.Intersect
 - On a miss, the segment-producing overload returns `false` and leaves its output at `default`. Ordinary crossing segments retain the established order from lower to higher Y, or lower to higher X for horizontal results.
 - The boolean overload is allocation-free.
 
+## Polygon Convexity
+
+For finite simple nonzero-area `Polygon2f`/`Polygon2d` outlines, `IsConcave`
+requires both positive and negative turns; `IsConvex` requires uniform nonzero
+turns. Every consecutive edge pair, including closure, is considered; exactly
+zero turns are ignored. Results are independent of winding and cyclic starting
+vertex and use only the active `PointCount` for geometrically valid polygons.
+No tolerance, normalization or validity checking is performed. Legacy degenerate
+behavior is retained: all-collinear inputs and two-point polygons report both
+true; shorter inputs retain their existing storage-dependent results/exceptions.
+`HasWinding`, `ComputeWindingNumber`, `IsCcw`, containment and centroids are unchanged.
+
 ## Polygon Centroids
 
 `Polygon2f`/`Polygon2d` and `Polygon3f`/`Polygon3d` centroids are independent of
