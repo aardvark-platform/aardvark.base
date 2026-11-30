@@ -180,6 +180,10 @@ namespace Aardvark.Base
 
         #region FormFactor
 
+        /// <summary>
+        /// Computes the oriented form factor to a point. For positive polygon areas,
+        /// returns zero when horizon clipping leaves fewer than three vertices.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static __ftype__ ComputeToPointFormFactor(
                 this __polygon3t__ sourcePolygon, __ftype__ polygonArea,
@@ -191,6 +195,10 @@ namespace Aardvark.Base
                     / (__constant__.PiTimesTwo * polygonArea);
         }
 
+        /// <summary>
+        /// Computes the oriented form factor from a point; returns zero when
+        /// horizon clipping leaves fewer than three vertices.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static __ftype__ ComputeFromPointFormFactor(
                 this __polygon3t__ targetPolygon,
@@ -202,6 +210,10 @@ namespace Aardvark.Base
                     / __constant__.PiTimesTwo;
         }
 
+        /// <summary>
+        /// Computes the oriented unscaled form factor after horizon clipping.
+        /// Returns zero when the clipped contour has fewer than three vertices.
+        /// </summary>
         public static __ftype__ ComputeUnscaledFormFactor(
                 this __polygon3t__ polygon,
                 __v3t__ p, __v3t__ n,
@@ -227,6 +239,8 @@ namespace Aardvark.Base
             }
             if (h0p && hbn || h0n && hbp)
                 cpa[cc++] = p0 + (pb - p0) * (h0 / (h0 - hb));
+
+            if (cc < 3) return 0;
 
             var cpr = cpa.Map(cc, v => v.Length);
 

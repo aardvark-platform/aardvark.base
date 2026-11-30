@@ -1,3 +1,4 @@
+- Return zero from 3D polygon form-factor queries when horizon clipping leaves fewer than three vertices, instead of throwing or producing NaN for rejected outlines and horizon-only contacts (with positive supplied areas for polygon-to-point queries).
 - Update to .NET 10
 
 ### 5.3.28
