@@ -166,6 +166,17 @@ cell, but not `Unit`. Other pairs involving `Invalid` use `BoundingBox.Intersect
 - On a miss, the segment-producing overload returns `false` and leaves its output at `default`. Ordinary crossing segments retain the established order from lower to higher Y, or lower to higher X for horizontal results.
 - The boolean overload is allocation-free.
 
+## Polygon Form Factors
+
+`Polygon3f`/`Polygon3d.ComputeUnscaledFormFactor` returns zero when horizon
+clipping leaves fewer than three vertices, including fully rejected outlines
+and horizon-only vertex or edge contacts. `ComputeFromPointFormFactor` inherits
+this zero result; `ComputeToPointFormFactor` does so for positive supplied areas.
+Horizon tolerance classification, intersection arithmetic and orientation signs
+are unchanged. The forwarding denominators remain `2*pi` and `2*pi*polygonArea`,
+respectively. Empty input, other degeneracies and nonfinite behavior are not
+redefined by this clipped-contour rule.
+
 ## Polygon Centroids
 
 `Polygon2f`/`Polygon2d` and `Polygon3f`/`Polygon3d` centroids are independent of
