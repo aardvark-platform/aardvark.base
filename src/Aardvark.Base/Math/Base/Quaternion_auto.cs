@@ -612,6 +612,8 @@ namespace Aardvark.Base
         /// Assumes q1 and q2 are normalized and that t in [0,1].
         ///
         /// This method interpolates along the shortest arc between q1 and q2.
+        /// Nearly coincident endpoints use normalized linear interpolation when
+        /// rounding puts the dot product at or above one, preserving small rotations.
         /// </summary>
         public static QuaternionF SlerpShortest(this QuaternionF q1, QuaternionF q2, float t)
         {
@@ -626,9 +628,10 @@ namespace Aardvark.Base
 
             if (cosomega >= 1)
             {
-                // Special case: q1 and q2 are the same, so just return one of them.
-                // This also catches the case where cosomega is very slightly > 1.0
-                return q1;
+                if (q1.W == q3.W && q1.X == q3.X && q1.Y == q3.Y && q1.Z == q3.Z)
+                    return q1;
+
+                return new QuaternionF((1 - t) * q1 + t * q3).Normalized;
             }
 
             float sinomega = Fun.Sqrt(1 - cosomega * cosomega);
@@ -1290,6 +1293,8 @@ namespace Aardvark.Base
         /// Assumes q1 and q2 are normalized and that t in [0,1].
         ///
         /// This method interpolates along the shortest arc between q1 and q2.
+        /// Nearly coincident endpoints use normalized linear interpolation when
+        /// rounding puts the dot product at or above one, preserving small rotations.
         /// </summary>
         public static QuaternionD SlerpShortest(this QuaternionD q1, QuaternionD q2, double t)
         {
@@ -1304,9 +1309,10 @@ namespace Aardvark.Base
 
             if (cosomega >= 1)
             {
-                // Special case: q1 and q2 are the same, so just return one of them.
-                // This also catches the case where cosomega is very slightly > 1.0
-                return q1;
+                if (q1.W == q3.W && q1.X == q3.X && q1.Y == q3.Y && q1.Z == q3.Z)
+                    return q1;
+
+                return new QuaternionD((1 - t) * q1 + t * q3).Normalized;
             }
 
             double sinomega = Fun.Sqrt(1 - cosomega * cosomega);

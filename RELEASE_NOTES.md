@@ -1,3 +1,4 @@
+- Preserve small rotations in shortest-arc rotation and quaternion interpolation when nearly coincident endpoints have a dot product that rounds to one.
 - Update to .NET 10
 
 ### 5.3.28
