@@ -106,6 +106,17 @@ var dist = a.Distance(b);    // or Vec.Distance(a, b)
 var unit = a.Normalized;
 ```
 
+`Vec.AngleBetweenSigned` for `V2f`/`V2d` accepts unnormalized vectors.
+For finite nonzero inputs whose component magnitudes threaten product range,
+it divides each vector by its own largest absolute component before evaluating
+the determinant/dot angle. Ordinary determinant/dot arithmetic is unchanged.
+Zero-vector and nonfinite inputs retain their original arithmetic, as do signed
+zero and branch-cut conventions. A finite original determinant is divided by both scales if
+subnormal direction components erase the scaled determinant, retaining its
+represented magnitude and branch side. This is range recovery,
+not an arbitrary-precision cancellation repair. `AngleBetween`, `AngleBetweenFast`
+and scalar angle wrapping are unchanged.
+
 ## Matrix Families
 
 Common families:
