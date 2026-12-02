@@ -1,3 +1,4 @@
+- Correct signed 2D vector angles for very small, very large and independently scaled finite vectors, preserving rotation direction and signed branch-cut behavior.
 - Update to .NET 10
 
 ### 5.3.28
