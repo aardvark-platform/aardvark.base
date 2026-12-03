@@ -1,3 +1,4 @@
+- Correct 3D closed-segment distance queries with an output midpoint, keeping both closest points on their segments for endpoint, parallel and degenerate cases.
 - Update to .NET 10
 
 ### 5.3.28
