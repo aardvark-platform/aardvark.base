@@ -1810,54 +1810,28 @@ namespace Aardvark.Base
         }
 
         /// <summary>
-        /// returns the minimal distance between the given lines.
-        /// points holds the centroid of the shortest connection between the lines
+        /// Returns the minimal distance between the two closed segments.
+        /// The output point is the midpoint of a shortest connecting pair, with
+        /// one point on each segment. Nonunique closest pairs may have different midpoints.
         /// </summary>
         public static float GetMinimalDistanceTo(this Line3f l0, Line3f l1, out V3f point)
         {
             var r0 = l0.Ray3f;
             var r1 = l1.Ray3f;
-
-            var distance = r0.GetMinimalDistanceTo(r1, out float t0, out float t1);
-
-            if (t0 >= 0 && t0 <= 1 && t1 >= 0 && t1 <= 1)
+            if (!r0.IsParallelTo(r1))
             {
-                point = 0.5f * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t1));
-                return distance;
-            }
-            else
-            {
-                float t;
-                if (t0 < 0 || t0 > 1)
+                var distance = r0.GetMinimalDistanceTo(r1, out float t0, out float t1);
+                if (t0 >= 0 && t0 <= 1 && t1 >= 0 && t1 <= 1)
                 {
-                    if (t0 < 0) t0 = 0;
-                    else t0 = 1;
-
-                    distance = r0.GetPointOnRay(t0).GetMinimalDistanceTo(r1, out t);
-                    if (t >= 0 && t <= 1)
-                    {
-                        point = 0.5f * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t));
-                        return distance;
-                    }
+                    point = 0.5f * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t1));
+                    return distance;
                 }
-
-                if (t1 < 0 || t1 > 1)
-                {
-                    if (t1 < 0) t1 = 0;
-                    else t1 = 1;
-
-                    distance = r1.GetPointOnRay(t1).GetMinimalDistanceTo(r0, out t);
-                    if (t >= 0 && t <= 1)
-                    {
-                        point = 0.5f * (r0.GetPointOnRay(t) + r1.GetPointOnRay(t1));
-                        return distance;
-                    }
-                }
-
             }
 
-            point = 0.5f * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t1));
-            return (r0.GetPointOnRay(t0) - r1.GetPointOnRay(t1)).Length;
+            var p1 = l0.GetClosestPointOn(l1);
+            var p0 = p1.GetClosestPointOn(l0);
+            point = 0.5f * (p0 + p1);
+            return (p0 - p1).Length;
         }
 
         #endregion
@@ -2436,54 +2410,28 @@ namespace Aardvark.Base
         }
 
         /// <summary>
-        /// returns the minimal distance between the given lines.
-        /// points holds the centroid of the shortest connection between the lines
+        /// Returns the minimal distance between the two closed segments.
+        /// The output point is the midpoint of a shortest connecting pair, with
+        /// one point on each segment. Nonunique closest pairs may have different midpoints.
         /// </summary>
         public static double GetMinimalDistanceTo(this Line3d l0, Line3d l1, out V3d point)
         {
             var r0 = l0.Ray3d;
             var r1 = l1.Ray3d;
-
-            var distance = r0.GetMinimalDistanceTo(r1, out double t0, out double t1);
-
-            if (t0 >= 0 && t0 <= 1 && t1 >= 0 && t1 <= 1)
+            if (!r0.IsParallelTo(r1))
             {
-                point = 0.5 * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t1));
-                return distance;
-            }
-            else
-            {
-                double t;
-                if (t0 < 0 || t0 > 1)
+                var distance = r0.GetMinimalDistanceTo(r1, out double t0, out double t1);
+                if (t0 >= 0 && t0 <= 1 && t1 >= 0 && t1 <= 1)
                 {
-                    if (t0 < 0) t0 = 0;
-                    else t0 = 1;
-
-                    distance = r0.GetPointOnRay(t0).GetMinimalDistanceTo(r1, out t);
-                    if (t >= 0 && t <= 1)
-                    {
-                        point = 0.5 * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t));
-                        return distance;
-                    }
+                    point = 0.5 * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t1));
+                    return distance;
                 }
-
-                if (t1 < 0 || t1 > 1)
-                {
-                    if (t1 < 0) t1 = 0;
-                    else t1 = 1;
-
-                    distance = r1.GetPointOnRay(t1).GetMinimalDistanceTo(r0, out t);
-                    if (t >= 0 && t <= 1)
-                    {
-                        point = 0.5 * (r0.GetPointOnRay(t) + r1.GetPointOnRay(t1));
-                        return distance;
-                    }
-                }
-
             }
 
-            point = 0.5 * (r0.GetPointOnRay(t0) + r1.GetPointOnRay(t1));
-            return (r0.GetPointOnRay(t0) - r1.GetPointOnRay(t1)).Length;
+            var p1 = l0.GetClosestPointOn(l1);
+            var p0 = p1.GetClosestPointOn(l0);
+            point = 0.5 * (p0 + p1);
+            return (p0 - p1).Length;
         }
 
         #endregion

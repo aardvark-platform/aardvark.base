@@ -1,4 +1,8 @@
-﻿using Aardvark.Base;
+﻿using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Versioning;
+using Aardvark.Base;
 using NUnit.Framework;
 
 namespace Aardvark.Tests.Geometry
@@ -8,6 +12,143 @@ namespace Aardvark.Tests.Geometry
     {
         const int Iter = 10000;
         const int SubDiv = 100;
+
+        private sealed class SegmentApi
+        {
+            public readonly string Name;
+            public readonly bool Single;
+            private readonly ConstructorInfo vector, line;
+            private readonly MethodInfo midpoint, scalar;
+            private readonly FieldInfo[] fields;
+            public SegmentApi(string target, bool single)
+            {
+                Single = single; Name = target + (single ? "/float" : "/double");
+                string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "..", target, "Aardvark.Base.dll"));
+                Assert.That(System.IO.File.Exists(path), Is.True, path); var assembly = Assembly.LoadFile(path);
+                Assert.That(assembly.Location, Is.EqualTo(path));
+                Assert.That(assembly.GetCustomAttribute<TargetFrameworkAttribute>().FrameworkName, Is.EqualTo(target == "net10.0" ? ".NETCoreApp,Version=v10.0" : ".NETStandard,Version=v2.0"));
+                var number = single ? typeof(float) : typeof(double); var v = assembly.GetType("Aardvark.Base.V3" + (single ? "f" : "d"), true);
+                var l = assembly.GetType("Aardvark.Base.Line3" + (single ? "f" : "d"), true); var owner = assembly.GetType("Aardvark.Base.GeometryFun", true);
+                vector = v.GetConstructor(new[] { number, number, number }); line = l.GetConstructor(new[] { v, v }); fields = new[] { "X", "Y", "Z" }.Select(v.GetField).ToArray();
+                midpoint = owner.GetMethod("GetMinimalDistanceTo", new[] { l, l, v.MakeByRefType() }); scalar = owner.GetMethod("GetMinimalDistanceTo", new[] { l, l });
+                Assert.That(midpoint.DeclaringType, Is.EqualTo(owner), Name); Assert.That(midpoint.ReturnType, Is.EqualTo(number), Name);
+                Assert.That(midpoint.GetParameters()[2].IsOut, Is.True, Name); Assert.That(scalar.ReturnType, Is.EqualTo(number), Name);
+            }
+            private object Vector(V3d p) => vector.Invoke(Single ? new object[] { (float)p.X, (float)p.Y, (float)p.Z } : new object[] { p.X, p.Y, p.Z });
+            public (double Distance, V3d Midpoint, double Scalar) Query(V3d a, V3d b, V3d c, V3d d)
+            {
+                var x = line.Invoke(new[] { Vector(a), Vector(b) }); var y = line.Invoke(new[] { Vector(c), Vector(d) }); var args = new[] { x, y, null };
+                double distance = Convert.ToDouble(midpoint.Invoke(null, args)); var p = fields.Select(f => Convert.ToDouble(f.GetValue(args[2]))).ToArray();
+                return (distance, new V3d(p[0],p[1],p[2]), Convert.ToDouble(scalar.Invoke(null, new[] { x,y })));
+            }
+        }
+        private static SegmentApi[] SegmentImplementations() => new[] { new SegmentApi("net10.0",false), new SegmentApi("netstandard2.0",false), new SegmentApi("net10.0",true), new SegmentApi("netstandard2.0",true) };
+        private static decimal Dot(decimal[] a, decimal[] b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+        private static decimal[] Difference(decimal[] a, decimal[] b) => Enumerable.Range(0,3).Select(i => a[i]-b[i]).ToArray();
+        private static (V3d P, V3d Q, double Distance, bool Unique) ConstrainedMinimum(V3d a, V3d b, V3d c, V3d d)
+        {
+            // Independent high-precision constrained quadratic: four boundary minima
+            // plus its interior stationary point. No target closest-point/distance calls.
+            decimal[] ConvertPoint(V3d p) => new[] { (decimal)p.X,(decimal)p.Y,(decimal)p.Z };
+            var p = ConvertPoint(a); var q = ConvertPoint(c); var u = Difference(ConvertPoint(b),p); var v = Difference(ConvertPoint(d),q); var r = Difference(p,q);
+            decimal uu = Dot(u,u), vv = Dot(v,v), uv = Dot(u,v), ur = Dot(u,r), vr = Dot(v,r), determinant = uu*vv-uv*uv;
+            decimal Clamp(decimal t) => Math.Max(0,Math.Min(1,t)); decimal best = decimal.MaxValue, bs = 0, bt = 0;
+            void Candidate(decimal s, decimal t)
+            {
+                var delta = Enumerable.Range(0,3).Select(i => r[i]+s*u[i]-t*v[i]).ToArray(); var value = Dot(delta,delta);
+                if (value < best) { best = value; bs = s; bt = t; }
+            }
+            Candidate(0,vv == 0 ? 0 : Clamp(vr/vv)); Candidate(1,vv == 0 ? 0 : Clamp((vr+uv)/vv));
+            Candidate(uu == 0 ? 0 : Clamp(-ur/uu),0); Candidate(uu == 0 ? 0 : Clamp((uv-ur)/uu),1);
+            if (determinant > 0)
+            {
+                decimal s = (uv*vr-vv*ur)/determinant, t = (uu*vr-uv*ur)/determinant;
+                if (s >= 0 && s <= 1 && t >= 0 && t <= 1) Candidate(s,t);
+            }
+            var cp = Enumerable.Range(0,3).Select(i => (double)(p[i]+bs*u[i])).ToArray(); var cq = Enumerable.Range(0,3).Select(i => (double)(q[i]+bt*v[i])).ToArray();
+            return (new V3d(cp[0],cp[1],cp[2]),new V3d(cq[0],cq[1],cq[2]),Math.Sqrt((double)best),determinant > 0 || uu == 0 || vv == 0);
+        }
+        private static double MaxCoordinate(params V3d[] points) => points.SelectMany(p => new[] { Math.Abs(p.X),Math.Abs(p.Y),Math.Abs(p.Z) }).Max();
+        private static double SegmentResidual(V3d p, V3d a, V3d b)
+        {
+            var u = b-a; double denominator = u.Dot(u), t = denominator == 0 ? 0 : (p-a).Dot(u)/denominator;
+            t = Math.Max(0,Math.Min(1,t)); return (p-a-t*u).Length;
+        }
+        private static void CheckSegments(SegmentApi api, V3d a, V3d b, V3d c, V3d d, string label, bool unique = false)
+        {
+            var reference = ConstrainedMinimum(a,b,c,d); var actual = api.Query(a,b,c,d);
+            double eps = Math.Pow(2,api.Single ? -23 : -52), span = Math.Max((b-a).Length,(d-c).Length);
+            double distanceBudget = 32*eps*Math.Max(1,Math.Max(span,reference.Distance));
+            double coordinateBudget = 16*eps*Math.Max(1,MaxCoordinate(a,b,c,d)); string context = $"{api.Name} {label} a={a} b={b} c={c} d={d}";
+            Assert.That(double.IsFinite(actual.Distance) && actual.Distance >= 0 && actual.Midpoint.IsFinite, Is.True, context);
+            Assert.That(actual.Distance, Is.EqualTo(reference.Distance).Within(distanceBudget), context + " distance");
+            Assert.That(actual.Scalar, Is.EqualTo(reference.Distance).Within(distanceBudget), context + " scalar-only agreement");
+            // Closest pairs between convex sets have a unique displacement even if
+            // their endpoints are nonunique. Recover a feasible pair from this midpoint.
+            var delta = reference.P-reference.Q; var p = actual.Midpoint+.5*delta; var q = actual.Midpoint-.5*delta;
+            Assert.That(SegmentResidual(p,a,b), Is.LessThanOrEqualTo(coordinateBudget), context + " first endpoint membership");
+            Assert.That(SegmentResidual(q,c,d), Is.LessThanOrEqualTo(coordinateBudget), context + " second endpoint membership");
+            if (unique || reference.Unique) Assert.That((actual.Midpoint-.5*(reference.P+reference.Q)).Length, Is.LessThanOrEqualTo(coordinateBudget), context + " unique midpoint");
+        }
+        private static V3d Permute(V3d p, int permutation) => permutation == 0 ? p : permutation == 1 ? new V3d(p.X,p.Z,p.Y) : permutation == 2 ? new V3d(p.Y,p.X,p.Z) : permutation == 3 ? new V3d(p.Y,p.Z,p.X) : permutation == 4 ? new V3d(p.Z,p.X,p.Y) : new V3d(p.Z,p.Y,p.X);
+        private static void SegmentVariants(SegmentApi api, V3d a, V3d b, V3d c, V3d d, string label, bool unique = false)
+        {
+            for (int permutation = 0; permutation < 6; permutation++) foreach (var offset in new[] { V3d.Zero,new V3d(16,-32,8),new V3d(-64,32,128) }) foreach (double scale in new[] { .25,1.0,4.0 })
+                foreach (bool reverseFirst in new[] { false,true }) foreach (bool reverseSecond in new[] { false,true }) foreach (bool swap in new[] { false,true })
+                {
+                    V3d Transform(V3d p) => Permute(p*scale,permutation)+offset;
+                    var p0 = Transform(reverseFirst ? b : a); var p1 = Transform(reverseFirst ? a : b); var q0 = Transform(reverseSecond ? d : c); var q1 = Transform(reverseSecond ? c : d);
+                    string context = $"{label} permutation={permutation} offset={offset} scale={scale} reversals={reverseFirst}/{reverseSecond} swap={swap}";
+                    if (swap) CheckSegments(api,q0,q1,p0,p1,context,unique); else CheckSegments(api,p0,p1,q0,q1,context,unique);
+                }
+        }
+        [Test]
+        public void ClosedSegmentEndpointConnectionsKeepDistanceAndMidpoint()
+        {
+            foreach (var api in SegmentImplementations())
+            {
+                var root5 = api.Query(V3d.Zero,V3d.XAxis,new V3d(2,2,0),new V3d(3,3,0));
+                Assert.That(root5.Distance, Is.EqualTo(Math.Sqrt(5)).Within(api.Single ? 3e-7 : 1e-14), api.Name + " sqrt5");
+                Assert.That(root5.Midpoint, Is.EqualTo(new V3d(1.5,1,0)), api.Name + " sqrt5 midpoint");
+                var parallel = api.Query(V3d.Zero,V3d.XAxis,new V3d(3,1,0),new V3d(2,1,0));
+                Assert.That(parallel.Distance, Is.EqualTo(Math.Sqrt(2)).Within(api.Single ? 2e-7 : 1e-14), api.Name + " parallel sqrt2");
+                Assert.That(parallel.Midpoint, Is.EqualTo(new V3d(1.5,.5,0)), api.Name + " parallel midpoint");
+                SegmentVariants(api,V3d.Zero,V3d.XAxis,new V3d(2,2,0),new V3d(3,3,0),"sqrt5 endpoints",true);
+                SegmentVariants(api,V3d.Zero,V3d.XAxis,new V3d(3,1,0),new V3d(2,1,0),"parallel sqrt2 endpoints",true);
+                SegmentVariants(api,V3d.Zero,V3d.XAxis,new V3d(2,2,1),new V3d(3,3,1),"skew sqrt6 endpoints",true);
+                SegmentVariants(api,V3d.Zero,V3d.XAxis,new V3d(2,-1,1),new V3d(2,1,1),"endpoint to interior",true);
+            }
+        }
+        [Test]
+        public void InteriorIntersectionsOverlapsAndPointSegmentsKeepValidMidpoints()
+        {
+            foreach (var api in SegmentImplementations())
+            {
+                SegmentVariants(api,new V3d(-2,0,0),new V3d(2,0,0),new V3d(0,-2,3),new V3d(0,2,3),"interior skew");
+                SegmentVariants(api,new V3d(-2,0,0),new V3d(2,0,0),new V3d(0,-2,0),new V3d(0,2,0),"intersection");
+                SegmentVariants(api,V3d.Zero,V3d.XAxis,V3d.XAxis,new V3d(1,1,0),"endpoint intersection");
+                SegmentVariants(api,V3d.Zero,new V3d(4,0,0),new V3d(1,2,0),new V3d(3,2,0),"offset parallel overlap");
+                SegmentVariants(api,V3d.Zero,new V3d(4,0,0),V3d.XAxis,new V3d(3,0,0),"collinear overlap");
+                SegmentVariants(api,new V3d(1,2,3),new V3d(1,2,3),V3d.Zero,new V3d(4,0,0),"point above interior");
+                SegmentVariants(api,new V3d(5,2,0),new V3d(5,2,0),V3d.Zero,new V3d(4,0,0),"point beyond endpoint");
+                SegmentVariants(api,new V3d(1,2,3),new V3d(1,2,3),new V3d(-1,4,0),new V3d(-1,4,0),"two points");
+                SegmentVariants(api,V3d.XAxis,V3d.XAxis,V3d.XAxis,V3d.XAxis,"same point");
+            }
+        }
+        [Test]
+        public void DyadicSegmentPairsAgreeWithIndependentConstrainedMinimum()
+        {
+            foreach (var api in SegmentImplementations())
+            {
+                var random = new Random(283319);
+                V3d Point() => new V3d(random.Next(-4,5),random.Next(-4,5),random.Next(-4,5))*.25;
+                for (int i = 0; i < 512; i++)
+                {
+                    var a = Point(); var b = i%17 == 0 ? a : Point(); var c = Point(); var d = i%19 == 0 ? c : i%7 == 0 ? c+(b-a) : Point();
+                    CheckSegments(api,a,b,c,d,"seed283319 case="+i); CheckSegments(api,d,c,b,a,"seed283319 reversed/swap case="+i);
+                }
+            }
+        }
 
         private static void AssertNear(double expected, double actual, double tolerance = 1e-10)
             => Assert.That(actual, Is.EqualTo(expected).Within(tolerance));
