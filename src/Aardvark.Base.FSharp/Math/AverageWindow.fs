@@ -21,7 +21,13 @@ type AverageWindow(maxCount : int) =
                 count <- count + 1
                 sum + v
             else
-                sum + v - values.[index]
+                let outgoing = values.[index]
+                let remaining = sum - outgoing
+                // Keep the original order for subtraction overflow and nonfinite sums.
+                if Double.IsInfinity remaining || Double.IsNaN remaining then
+                    sum + v - outgoing
+                else
+                    remaining + v
 
         sum <- newSum
         values.[index] <- v

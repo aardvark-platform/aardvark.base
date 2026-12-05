@@ -1,3 +1,4 @@
+- Fix `AverageWindow` losing small replacement values and overflowing unnecessarily in full windows; replacement rounding may change.
 - Update to .NET 10
 
 ### 5.3.28
