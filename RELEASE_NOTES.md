@@ -1,3 +1,4 @@
+- Fix `ComputeBoxContaining` at percentile 1 throwing for even-sized point sets instead of returning their full coordinate bounds.
 - Update to .NET 10
 
 ### 5.3.28
