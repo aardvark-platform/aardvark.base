@@ -7,6 +7,7 @@ open FsUnit
 open FsCheck
 open FsCheck.NUnit
 open System
+open System.Reflection
 
 module MathTests =
 
@@ -39,6 +40,126 @@ module MathTests =
         window.Value |> should equal 0.0
         window.Count |> should equal 0
     
+    let private averageWindow target capacity =
+        let path = IO.Path.GetFullPath(IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "..", target, "Aardvark.Base.FSharp.dll"))
+        Assert.That(IO.File.Exists path, Is.True, path)
+        let assembly = Assembly.LoadFile path
+        Assert.That(assembly.Location, Is.EqualTo path)
+        let framework = assembly.GetCustomAttribute<Runtime.Versioning.TargetFrameworkAttribute>().FrameworkName
+        Assert.That(framework, Is.EqualTo(if target = "net10.0" then ".NETCoreApp,Version=v10.0" else ".NETStandard,Version=v2.0"))
+        let owner = assembly.GetType("Aardvark.Base.AverageWindow", true)
+        let constructor = owner.GetConstructor [| typeof<int> |]
+        let insert = owner.GetMethod("Insert", [| typeof<float> |])
+        let reset = owner.GetMethod("Reset", Type.EmptyTypes)
+        let value = owner.GetProperty "Value"
+        let count = owner.GetProperty "Count"
+        Assert.That(constructor.DeclaringType, Is.EqualTo owner)
+        for method, result in [ insert, typeof<float>; reset, typeof<Void>; value.GetMethod, typeof<float>; count.GetMethod, typeof<int> ] do
+            Assert.That(method.DeclaringType, Is.EqualTo owner)
+            Assert.That(method.ReturnType, Is.EqualTo result)
+            Assert.That(method.IsStatic, Is.False)
+        let window = constructor.Invoke [| box capacity |]
+        (fun v -> insert.Invoke(window, [| box v |]) |> unbox<float>),
+        (fun () -> value.GetValue window |> unbox<float>),
+        (fun () -> count.GetValue window |> unbox<int>),
+        (fun () -> reset.Invoke(window, [||]) |> ignore)
+
+    let private assertAverage (expected : float) (actual : float) (context : string) =
+        if Double.IsNaN expected then Assert.That(Double.IsNaN actual, Is.True, context)
+        elif expected = 0.0 then Assert.That(actual, Is.EqualTo 0.0, context)
+        else Assert.That(BitConverter.DoubleToInt64Bits actual, Is.EqualTo(BitConverter.DoubleToInt64Bits expected), context)
+
+    [<Test>]
+    let ``[Math] AverageWindow retains small singleton replacements`` () =
+        for target in [ "net10.0"; "netstandard2.0" ] do
+            for magnitude in [ 1e16; 2.0 ** 53.0; 2.0 ** 100.0; 2.0 ** 500.0; Double.MaxValue ] do
+                for sign in [ -1.0; 1.0 ] do
+                    for small in [ 0.0; 1.0; -1.0; 0.25; -0.25; Double.Epsilon; -Double.Epsilon; 2.0 ** -1022.0; -(2.0 ** -1022.0) ] do
+                        let insert, value, count, reset = averageWindow target 1
+                        for cycle in 0 .. 3 do
+                            let context = sprintf "%s large=%g small=%g cycle=%d" target (sign*magnitude) small cycle
+                            assertAverage (sign*magnitude) (insert (sign*magnitude)) context
+                            assertAverage small (insert small) context
+                            assertAverage small (value()) context
+                            Assert.That(count(), Is.EqualTo 1, context)
+                        reset()
+                        Assert.That(count(), Is.EqualTo 0)
+                        assertAverage 0.0 (value()) target
+                        assertAverage small (insert small) target
+
+    [<Test>]
+    let ``[Math] AverageWindow guards replacement overflow and legacy nonfinite results`` () =
+        let a = 2.0 ** 1022.0
+        let big = 2.0 ** 1023.0
+        Assert.That(Double.IsInfinity(big - -big), Is.True, "finite subtraction must exercise overflow fallback")
+        for target in [ "net10.0"; "netstandard2.0" ] do
+            for sign in [ -1.0; 1.0 ] do
+                let maximum = sign*Double.MaxValue
+                let scripts =
+                    [ 1, (List.replicate 16 [ maximum, maximum; maximum, maximum; 0.0, 0.0 ] |> List.concat)
+                      2, [ sign*a, sign*a; sign*a, sign*a; sign*2.0*a, sign*1.5*a ]
+                      3, [ -sign*big, -sign*big; sign*big, 0.0; sign*big, sign*big/3.0; -sign*big, sign*big/3.0 ] ]
+                for capacity, script in scripts do
+                    let insert, value, count, reset = averageWindow target capacity
+                    for i, (input, expected) in List.indexed script do
+                        let context = sprintf "%s capacity=%d sign=%g step=%d input=%g" target capacity sign i input
+                        assertAverage expected (insert input) context
+                        assertAverage expected (value()) context
+                        Assert.That(count(), Is.EqualTo(min capacity (i+1)), context)
+                    reset()
+                    assertAverage 0.0 (value()) target
+                    Assert.That(count(), Is.EqualTo 0)
+                    assertAverage 19.0 (insert 19.0) target
+            // Literal legacy model only for nonfinite compatibility, not the repair oracle.
+            for capacity in [ 1; 2; 3; 7 ] do
+                for script in [ [| nan; 1.0; 2.0; 0.0 |]; [| infinity; 1.0; -infinity; 0.0 |];
+                                [| -infinity; 1.0; infinity; nan |]; [| 1.0; 2.0; nan; 0.0 |];
+                                [| 1.0; infinity; 2.0; 0.0 |] ] @
+                              (if capacity > 1 then [ [| Double.MaxValue; Double.MaxValue; 0.0; 0.0 |] ] else []) do
+                    let insert, value, count, _ = averageWindow target capacity
+                    let ring = Array.zeroCreate capacity
+                    let mutable index = 0
+                    let mutable n = 0
+                    let mutable sum = 0.0
+                    for i in 0 .. 31 do
+                        let input = script.[i % script.Length]
+                        let next =
+                            if n < capacity then
+                                n <- n+1
+                                sum+input
+                            else sum+input-ring.[index]
+                        sum <- next
+                        ring.[index] <- input
+                        index <- (index+1) % capacity
+                        let expected = sum/float n
+                        let context = sprintf "%s nonfinite capacity=%d step=%d input=%g" target capacity i input
+                        assertAverage expected (insert input) context
+                        assertAverage expected (value()) context
+                        Assert.That(count(), Is.EqualTo n, context)
+
+    [<Test>]
+    let ``[Math] AverageWindow follows queue through ring wraps and reset`` () =
+        for target in [ "net10.0"; "netstandard2.0" ] do
+            for capacity in [ 1; 2; 3; 7; 16; 257 ] do
+                let insert, value, count, reset = averageWindow target capacity
+                let queue = Collections.Generic.Queue<float>()
+                let random = Random(293113)
+                for phase in 0 .. 2 do
+                    reset()
+                    queue.Clear()
+                    Assert.That(count(), Is.EqualTo 0)
+                    assertAverage 0.0 (value()) target
+                    for i in 0 .. 1023 do
+                        // Dyadic values make every ordinary queue sum exactly represented.
+                        let input = float (random.Next(-4096,4097))/8.0
+                        queue.Enqueue input
+                        if queue.Count > capacity then queue.Dequeue() |> ignore
+                        let expected = Seq.sum queue / float queue.Count
+                        let context = sprintf "%s capacity=%d phase=%d step=%d input=%g" target capacity phase i input
+                        assertAverage expected (insert input) context
+                        assertAverage expected (value()) context
+                        Assert.That(count(), Is.EqualTo queue.Count, context)
+
     type RotationTestCase2D =
         {
             Src: V2d
