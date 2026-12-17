@@ -536,7 +536,8 @@ namespace Aardvark.Base
         /// <summary>
         /// Compute a box containing approximately the supplied percentile
         /// of points, by performing a separate sorting operation on each
-        /// coordinate.
+        /// coordinate. A percentile of one uses the full coordinate ranges
+        /// for nonempty inputs.
         /// </summary>
         public static Box3f ComputeBoxContaining(
                 this IEnumerable<V3f> points, float percentile)
@@ -545,7 +546,7 @@ namespace Aardvark.Base
             var pa = points.ToArray();
             long offset = (long)(pa.Length * percentile) / 2;
             long mid = pa.Length / 2;
-            long lo = mid - offset, hi = mid + offset;
+            long lo = mid - offset, hi = Fun.Min(mid + offset, pa.LongLength - 1);
 
             var xa = pa.Map(v => v.X); xa.QuickSortAscending();
             var ya = pa.Map(v => v.Y); ya.QuickSortAscending();
@@ -929,7 +930,8 @@ namespace Aardvark.Base
         /// <summary>
         /// Compute a box containing approximately the supplied percentile
         /// of points, by performing a separate sorting operation on each
-        /// coordinate.
+        /// coordinate. A percentile of one uses the full coordinate ranges
+        /// for nonempty inputs.
         /// </summary>
         public static Box3d ComputeBoxContaining(
                 this IEnumerable<V3d> points, double percentile)
@@ -938,7 +940,7 @@ namespace Aardvark.Base
             var pa = points.ToArray();
             long offset = (long)(pa.Length * percentile) / 2;
             long mid = pa.Length / 2;
-            long lo = mid - offset, hi = mid + offset;
+            long lo = mid - offset, hi = Fun.Min(mid + offset, pa.LongLength - 1);
 
             var xa = pa.Map(v => v.X); xa.QuickSortAscending();
             var ya = pa.Map(v => v.Y); ya.QuickSortAscending();
