@@ -2379,12 +2379,31 @@ namespace Aardvark.Base
         //# if (d == 2) {
         /// <summary>
         /// Computes the signed angle between two given vectors in radians. The input vectors do not have to be normalized.
+        /// Finite nonzero vectors are independently scaled when products risk overflow or underflow.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static __ctype__ AngleBetweenSigned(this __vtype__ x, __vtype__ y)
         {
             var a = x.X * y.Y - x.Y * y.X;
             var b = x.X * y.X + x.Y * y.Y;
+            var ax = Fun.Abs(x.X); var ay = Fun.Abs(x.Y);
+            var bx = Fun.Abs(y.X); var by = Fun.Abs(y.Y);
+            var sx = Fun.Max(ax, ay); var sy = Fun.Max(bx, by);
+            //# var signedAngleMinScale = ft == Meta.FloatType ? "1e-18f" : "1e-150";
+            //# var signedAngleMaxScale = ft == Meta.FloatType ? "1e18f" : "1e150";
+            if ((sx > __signedAngleMaxScale__ || sy > __signedAngleMaxScale__ ||
+                 (ax > 0 && ax < __signedAngleMinScale__) || (ay > 0 && ay < __signedAngleMinScale__) ||
+                 (bx > 0 && bx < __signedAngleMinScale__) || (by > 0 && by < __signedAngleMinScale__)) &&
+                sx > 0 && sy > 0 && x.IsFinite && y.IsFinite)
+            {
+                var originalA = a;
+                x = new __vtype__(x.X / sx, x.Y / sx);
+                y = new __vtype__(y.X / sy, y.Y / sy);
+                a = x.X * y.Y - x.Y * y.X;
+                b = x.X * y.X + x.Y * y.Y;
+                // Recover a determinant lost with subnormal direction components, including its sign.
+                if (a == 0 && Fun.IsFinite(originalA)) a = (originalA / sx) / sy;
+            }
             return Fun.Atan2(a, b);
         }
 

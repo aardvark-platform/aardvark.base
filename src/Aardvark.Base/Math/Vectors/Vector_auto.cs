@@ -20279,12 +20279,29 @@ namespace Aardvark.Base
 
         /// <summary>
         /// Computes the signed angle between two given vectors in radians. The input vectors do not have to be normalized.
+        /// Finite nonzero vectors are independently scaled when products risk overflow or underflow.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float AngleBetweenSigned(this V2f x, V2f y)
         {
             var a = x.X * y.Y - x.Y * y.X;
             var b = x.X * y.X + x.Y * y.Y;
+            var ax = Fun.Abs(x.X); var ay = Fun.Abs(x.Y);
+            var bx = Fun.Abs(y.X); var by = Fun.Abs(y.Y);
+            var sx = Fun.Max(ax, ay); var sy = Fun.Max(bx, by);
+            if ((sx > 1e18f || sy > 1e18f ||
+                 (ax > 0 && ax < 1e-18f) || (ay > 0 && ay < 1e-18f) ||
+                 (bx > 0 && bx < 1e-18f) || (by > 0 && by < 1e-18f)) &&
+                sx > 0 && sy > 0 && x.IsFinite && y.IsFinite)
+            {
+                var originalA = a;
+                x = new V2f(x.X / sx, x.Y / sx);
+                y = new V2f(y.X / sy, y.Y / sy);
+                a = x.X * y.Y - x.Y * y.X;
+                b = x.X * y.X + x.Y * y.Y;
+                // Recover a determinant lost with subnormal direction components, including its sign.
+                if (a == 0 && Fun.IsFinite(originalA)) a = (originalA / sx) / sy;
+            }
             return Fun.Atan2(a, b);
         }
 
@@ -26494,12 +26511,29 @@ namespace Aardvark.Base
 
         /// <summary>
         /// Computes the signed angle between two given vectors in radians. The input vectors do not have to be normalized.
+        /// Finite nonzero vectors are independently scaled when products risk overflow or underflow.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static double AngleBetweenSigned(this V2d x, V2d y)
         {
             var a = x.X * y.Y - x.Y * y.X;
             var b = x.X * y.X + x.Y * y.Y;
+            var ax = Fun.Abs(x.X); var ay = Fun.Abs(x.Y);
+            var bx = Fun.Abs(y.X); var by = Fun.Abs(y.Y);
+            var sx = Fun.Max(ax, ay); var sy = Fun.Max(bx, by);
+            if ((sx > 1e150 || sy > 1e150 ||
+                 (ax > 0 && ax < 1e-150) || (ay > 0 && ay < 1e-150) ||
+                 (bx > 0 && bx < 1e-150) || (by > 0 && by < 1e-150)) &&
+                sx > 0 && sy > 0 && x.IsFinite && y.IsFinite)
+            {
+                var originalA = a;
+                x = new V2d(x.X / sx, x.Y / sx);
+                y = new V2d(y.X / sy, y.Y / sy);
+                a = x.X * y.Y - x.Y * y.X;
+                b = x.X * y.X + x.Y * y.Y;
+                // Recover a determinant lost with subnormal direction components, including its sign.
+                if (a == 0 && Fun.IsFinite(originalA)) a = (originalA / sx) / sy;
+            }
             return Fun.Atan2(a, b);
         }
 
