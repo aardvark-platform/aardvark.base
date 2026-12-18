@@ -83,6 +83,16 @@ var boundaryMatrix = m.Transposed;
 
 For one-off transforms, use `TransposedTransformDir` / `TransposedTransformPos` to avoid manual transpose logic.
 
+## Shortest-Arc Rotation Interpolation
+
+`Rot.SlerpShortest` and `Quaternion.SlerpShortest` assume normalized endpoints
+and a weight in `[0,1]`. They retain shortest-arc sign selection. When rounding
+puts the sign-adjusted dot product at or above one, distinct endpoints use
+normalized linear limiting interpolation; component-identical sign-adjusted
+endpoints retain the original value. Small representable rotations are not
+snapped to the starting orientation. The ordinary dot-product-below-one path,
+normalization APIs and unsupported-input policy are unchanged.
+
 ## RotateInto
 
 `Rot3f.RotateInto(from, into)` and `Rot3d.RotateInto(from, into)` require normalized
