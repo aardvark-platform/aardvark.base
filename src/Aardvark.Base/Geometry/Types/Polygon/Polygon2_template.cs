@@ -383,9 +383,40 @@ namespace Aardvark.Base
         /// </summary>
         public static bool IsCcw(this __polygon2t__ polygon) => polygon.ComputeWindingNumber() >= 0;
 
-        public static bool IsConcave(this __polygon2t__ polygon) => polygon.HasWinding(Winding.CW);
+        private static int GetTurnSigns(__polygon2t__ polygon)
+        {
+            var count = polygon.PointCount;
+            // Keep the first two edge accesses, including legacy short-input behavior.
+            var first = polygon.Edge(0);
+            var previous = first;
+            var current = polygon.Edge(1);
+            var signs = 0;
+            for (int i = 1; ; i++)
+            {
+                var turn = previous.X * current.Y - previous.Y * current.X;
+                if (turn > 0) signs |= 1;
+                else if (turn < 0) signs |= 2;
+                if (signs == 3 || i >= count) return signs;
+                previous = current;
+                current = i + 1 < count ? polygon.Edge(i + 1) : first;
+            }
+        }
 
-        public static bool IsConvex(this __polygon2t__ polygon) => polygon.HasWinding(Winding.CCW);
+        /// <summary>
+        /// Checks for mixed nonzero turns of a simple polygon, independently of winding.
+        /// All-collinear inputs retain the legacy true result.
+        /// </summary>
+        public static bool IsConcave(this __polygon2t__ polygon)
+        {
+            var signs = GetTurnSigns(polygon);
+            return signs == 0 || signs == 3;
+        }
+
+        /// <summary>
+        /// Checks for uniform nonzero turns of a simple polygon, ignoring zero turns.
+        /// All-collinear inputs retain the legacy true result.
+        /// </summary>
+        public static bool IsConvex(this __polygon2t__ polygon) => GetTurnSigns(polygon) != 3;
 
         #endregion
 
