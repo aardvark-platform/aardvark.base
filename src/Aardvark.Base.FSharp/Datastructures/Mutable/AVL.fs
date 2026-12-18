@@ -132,7 +132,19 @@ module AVL =
         match n with
             | Node(v) ->
                 let c = cmp v value
-                if c = 0 then 
+                if c = 0 then
+                    let prev =
+                        if isNull n.Left then prev
+                        else
+                            let mutable p = n.Left
+                            while not (isNull p.Right) do p <- p.Right
+                            Some p.Value
+                    let next =
+                        if isNull n.Right then next
+                        else
+                            let mutable s = n.Right
+                            while not (isNull s.Left) do s <- s.Left
+                            Some s.Value
                     f prev (Some v) next
                     false
                 elif c > 0 then 
@@ -454,6 +466,11 @@ module AVL =
     let insertNeighbourhood (t : Tree<'a>) (value : 'a) (f : Option<'a> -> Option<'a> -> unit) =
         ninsertNeighbourhood' None None t.cmp &t.Root value f
 
+    /// <summary>
+    /// Calls f once with the immediate predecessor, stored value and immediate successor
+    /// in tree order, using None for absent entries. If the value is missing, inserts it
+    /// after the callback and returns true. Otherwise leaves the tree unchanged and returns false.
+    /// </summary>
     let insertOrUpdateNeighbourhood (t : Tree<'a>) (value : 'a) (f : Option<'a> -> Option<'a> -> Option<'a> -> unit) =
         ninsertOrUpdateNeighbourhood' None None t.cmp &t.Root value f
 

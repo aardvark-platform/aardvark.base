@@ -27,6 +27,7 @@
     <Compile Include="Datastructures\RangeSetTests.fs" />
     <Compile Include="Datastructures\SortedSetExt.fs" />
     <Compile Include="Datastructures\MapExt.fs" />
+    <Compile Include="Datastructures\AVLTests.fs" />
     <Compile Include="Datastructures\OrderMaintenanceTrie.fs" />
     <Compile Include="Datastructures\ConcurrentHashQueueTests.fs" />
     <Compile Include="Datastructures\ReferenceCountingSetTests.fs" />
