@@ -186,6 +186,19 @@ Computation is linear-time and allocation-free.
 - Equal farthest distances select the first source index, preserving deterministic left-to-right output.
 - After warmup, queries allocate only the result array. Traversal does not consume call stack proportional to input size.
 
+## Closed-Segment Distance And Midpoint
+
+`GeometryFun.GetMinimalDistanceTo(Line3f/Line3d, Line3f/Line3d, out midpoint)`
+constrains both closest points to their closed segments and derives the distance
+and midpoint from that same pair. Nonparallel pairs retain the direct supporting-line
+path when both closest parameters lie in `[0, 1]`. Otherwise it reuses the
+segment-to-segment closest-point operation, then projects its point on the second
+segment onto the first. Point segments are supported. Overlapping parallel
+segments can have multiple shortest connections; any midpoint of such a pair is
+valid and may change under endpoint
+reversal or operand swapping. Supporting-ray solvers, scalar-only distances and
+the existing projection/parallelism policies are unchanged.
+
 ## Supporting-Line Distance And Parameters
 
 The closest-point and minimal-distance extensions in `SpecialPoints_auto.cs` treat `Ray2f`/`Ray2d` and `Ray3f`/`Ray3d` as unbounded supporting lines. They do not clamp parameters to a forward half-ray:
