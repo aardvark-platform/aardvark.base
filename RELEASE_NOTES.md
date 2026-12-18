@@ -1,3 +1,4 @@
+- [Math] Preserve tiny complex sine/cosine and inherited hyperbolic components; signed zeros now follow their scalar product identities
 - Update to .NET 10
 - [Base] Raised the minimum `System.Text.Json` version to 10.0.16 for CVE-2026-128145 and CVE-2026-136570. .NET 10 applications should also update their runtime to 10.0.16 or later.
 
