@@ -1,4 +1,5 @@
 - Update to .NET 10
+- [Base] `MapExt` entry, key and value collections now reject null arrays, invalid indices and insufficient space before `CopyTo` writes any elements
 - [Base] Raised the minimum `System.Text.Json` version to 10.0.16 for CVE-2026-128145 and CVE-2026-136570. .NET 10 applications should also update their runtime to 10.0.16 or later.
 
 ### 5.3.28

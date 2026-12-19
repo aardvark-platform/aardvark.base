@@ -1,5 +1,7 @@
 ﻿namespace Aardvark.Base.FSharp.Tests
 
+open System
+open NUnit.Framework
 open FsCheck
 open FsCheck.NUnit
 open FsUnit
@@ -191,6 +193,55 @@ module MapExt =
             enumerated = values
             yield! contains
         ]
+
+    let private checkCopy count length index (expectedError : Type option) =
+        let pairs = [ for k in 1 .. count -> k, string (k % 3) ]
+        let map = MapExt.ofList (List.rev pairs) :> IDictionary<_, _>
+        // Insert in key order so Dictionary copies the same sequence as MapExt.
+        let dictionary = Dictionary<int, string>()
+        for k, v in pairs do dictionary.Add(k, v)
+
+        let check view sentinel (reference : ICollection<'T>) (actual : ICollection<'T>) =
+            let context = sprintf "%s, count=%d, length=%A, index=%d" view count length index
+            let destination () = length |> Option.map (fun n -> Array.create n sentinel) |> Option.toObj
+            let copy (source : ICollection<'T>) =
+                let target = destination ()
+                let error =
+                    try
+                        source.CopyTo(target, index)
+                        None
+                    with ex -> Some (ex.GetType())
+                if expectedError.IsSome then Assert.AreEqual(destination (), target, context)
+                Assert.AreEqual(expectedError, error, context)
+                target
+            Assert.AreEqual(copy reference, copy actual, context)
+
+        check "entries" (KeyValuePair(-1, "sentinel")) dictionary map
+        check "keys" -1 dictionary.Keys map.Keys
+        check "values" "sentinel" dictionary.Values map.Values
+
+    [<Test>]
+    let ``[MapExt] CopyTo rejects insufficient space before writing`` () =
+        for count in [4; 1; 17] do
+            for index in [0; 2] do
+                for available in count - 1 .. -1 .. 0 do
+                    checkCopy count (Some (index + available)) index (Some typeof<ArgumentException>)
+
+    [<Test>]
+    let ``[MapExt] CopyTo validates null arrays and indices even for empty maps`` () =
+        for count in [0; 1; 4] do
+            for index in [0; -1; Int32.MaxValue] do
+                checkCopy count None index (Some typeof<ArgumentNullException>)
+            for length in [0; 6] do
+                for index in [Int32.MinValue; -1; length + 1; Int32.MaxValue] do
+                    checkCopy count (Some length) index (Some typeof<ArgumentOutOfRangeException>)
+
+    [<Test>]
+    let ``[MapExt] CopyTo preserves key order and surrounding elements`` () =
+        for count in [0; 1; 4; 17] do
+            for index in [0; 2] do
+                for extra in [0; 3] do
+                    checkCopy count (Some (index + count + extra)) index None
 
     [<Property>]
     let ``[MapExt] IDictionary TryGetValue`` (m: Map<int, int>) =
