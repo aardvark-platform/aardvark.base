@@ -1830,7 +1830,14 @@ module internal MapExtImplementation =
                 mkFromEnumeratorV comparer empty ie 
 
           
+        let inline validateCopyTo (arr : _[]) index count =
+            if isNull arr then nullArg "arr"
+            if index < 0 || index > arr.Length then raise (ArgumentOutOfRangeException "index")
+            if count > arr.Length - index then
+                invalidArg "index" "array is smaller than index plus the number of items to copy"
+
         let copyToArray s (arr: _[]) i =
+            validateCopyTo arr i (size s)
             let j = ref i 
             s |> iter (fun x y -> arr.[!j] <- KeyValuePair(x,y); j := !j + 1)
 
@@ -2405,15 +2412,7 @@ and
                 parent.ContainsKey x
 
             member _.CopyTo(arr, index) =
-                if isNull arr then
-                    nullArg "arr"
-
-                if index < 0 then
-                    invalidArg "index" "index must be positive"
-
-                if index + parent.Count > arr.Length then
-                    invalidArg "index" "array is smaller than index plus the number of items to copy"
-
+                MapTree.validateCopyTo arr index parent.Count
                 let mutable i = index
 
                 for item in parent do
@@ -2457,15 +2456,7 @@ and
                 parent.Exists(fun _ value -> Unchecked.equals value x)
 
             member _.CopyTo(arr, index) =
-                if isNull arr then
-                    nullArg "arr"
-
-                if index < 0 then
-                    invalidArg "index" "index must be positive"
-
-                if index + parent.Count > arr.Length then
-                    invalidArg "index" "array is smaller than index plus the number of items to copy"
-
+                MapTree.validateCopyTo arr index parent.Count
                 let mutable i = index
 
                 for item in parent do
