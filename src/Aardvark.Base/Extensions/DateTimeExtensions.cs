@@ -71,12 +71,14 @@ namespace Aardvark.Base
         }
         
         /// <summary>
-        /// Calculates date of a Julian day.
-        /// NOTE: A Julian day starts at 12h noon
+        /// Converts a Julian day starting at noon to a date and time rounded to milliseconds.
+        /// Times that would round up to midnight are clamped to 23:59:59.999 on the same date.
         /// </summary>
         public static DateTime ComputeDateFromJulianDay(double jd)
         {
-            var p = (int)(jd + 68569.5);
+            var shifted = jd + 0.5;
+            // Adding the calendar offset before truncation can round the last instant into the next day.
+            var p = (int)shifted + 68569;
             var q = 4 * p / 146097;
             var r = p - (146097 * q + 3) / 4;
             var s = 4000 * (r + 1) / 1461001;
@@ -88,7 +90,7 @@ namespace Aardvark.Base
             var M = u + 2 - 12 * v;
             var D = t - 2447 * u / 80;
 
-            var timeOfDay = (jd + 0.5).Frac();
+            var timeOfDay = shifted.Frac();
             var totalMilliseconds = (long)Math.Round(timeOfDay * MillisecondsPerDay);
             if (totalMilliseconds >= MillisecondsPerDay) totalMilliseconds = MillisecondsPerDay - 1;
 

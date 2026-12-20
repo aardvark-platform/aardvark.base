@@ -198,15 +198,26 @@ namespace Aardvark.Tests.Extensions
         }
 
         [Test]
-        public static void JulianDayEndOfDaySubMillisecondDoesNotDecodeAsNextMidnight()
+        public static void JulianDayDistinguishesLastTickFromNextMidnight()
         {
-            var date = new DateTime(2024, 1, 1, 23, 59, 59, 999).AddTicks(9999);
-            var julianDay = date.ComputeJulianDay();
-            var decoded = DateTimeExtensions.ComputeDateFromJulianDay(julianDay);
+            // Include both ends of each interval where adding the calendar offset loses a bit.
+            foreach (var date in new[]
+            {
+                new DateTime(841, 12, 19), new DateTime(841, 12, 20),
+                new DateTime(1029, 9, 14), new DateTime(1029, 9, 15),
+                new DateTime(2024, 1, 1),
+                new DateTime(6583, 10, 10), new DateTime(6583, 10, 11),
+                new DateTime(6771, 7, 6), new DateTime(6771, 7, 7)
+            })
+            {
+                var midnight = date.AddDays(1);
+                var next = midnight.ComputeJulianDay();
+                var last = midnight.AddTicks(-1).ComputeJulianDay();
 
-            Assert.Less(julianDay, new DateTime(2024, 1, 2).ComputeJulianDay());
-            Assert.AreNotEqual(new DateTime(2024, 1, 2, 0, 0, 0), decoded);
-            Assert.AreEqual(new DateTime(2024, 1, 1, 23, 59, 59, 999), decoded);
+                Assert.AreEqual(Math.BitDecrement(next), last, $"Last tick of {date:yyyy-MM-dd}");
+                Assert.AreEqual(midnight.AddMilliseconds(-1), DateTimeExtensions.ComputeDateFromJulianDay(last), $"JD {last:R}");
+                Assert.AreEqual(midnight, DateTimeExtensions.ComputeDateFromJulianDay(next), $"JD {next:R}");
+            }
         }
 
         [Test]
