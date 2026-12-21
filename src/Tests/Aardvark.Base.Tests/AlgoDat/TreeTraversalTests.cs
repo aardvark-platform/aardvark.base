@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Aardvark.Tests
 {
@@ -36,6 +37,7 @@ namespace Aardvark.Tests
             public int EnumeratorCount { get; private set; }
             public int DisposeCount { get; private set; }
             public int? ThrowOnMoveNext { get; set; }
+            public Action OnDispose { get; set; }
 
             public IEnumerator<T> GetEnumerator()
             {
@@ -54,7 +56,6 @@ namespace Aardvark.Tests
                 private readonly TrackingEnumerable<T> m_owner;
                 private readonly IEnumerator<T> m_inner;
                 private int m_moveNextCount;
-                private bool m_disposed;
 
                 public TrackingEnumerator(TrackingEnumerable<T> owner, IEnumerator<T> inner)
                 {
@@ -76,14 +77,14 @@ namespace Aardvark.Tests
 
                 public void Reset() => m_inner.Reset();
 
+                [MethodImpl(MethodImplOptions.NoInlining)]
                 public void Dispose()
                 {
-                    if (m_disposed)
+                    if (++m_owner.DisposeCount > 1)
                         throw new InvalidOperationException("The enumerator was disposed more than once.");
 
-                    m_disposed = true;
-                    m_owner.DisposeCount++;
                     m_inner.Dispose();
+                    m_owner.OnDispose?.Invoke();
                 }
             }
         }
@@ -152,6 +153,49 @@ namespace Aardvark.Tests
             Assert.AreEqual(1, child.Children.DisposeCount);
             Assert.AreEqual(0, leaf.Children.EnumeratorCount);
             Assert.AreEqual(0, sibling.Children.EnumeratorCount);
+        }
+
+        [Test]
+        public void DepthFirstDrainsTheStackBeforeRethrowingTheFirstDisposalFailure()
+        {
+            foreach (var failMoveNext in new[] { false, true })
+            foreach (var useINode in new[] { false, true })
+            {
+                var context = $"failMoveNext={failMoveNext}, useINode={useINode}";
+                var leaf = new TestNode("leaf");
+                var inner = new TestNode("inner", leaf);
+                var child = new TestNode("child", inner);
+                var sibling = new TestNode("sibling");
+                var root = new TestNode("root", child, sibling);
+                var first = new InvalidOperationException("inner");
+                var disposed = new List<string>();
+                inner.Children.OnDispose = () => { disposed.Add("inner"); throw first; };
+                child.Children.OnDispose = () => { disposed.Add("child"); throw new InvalidOperationException("child"); };
+                root.Children.OnDispose = () => disposed.Add("root");
+                if (failMoveNext) inner.Children.ThrowOnMoveNext = 1;
+
+                IEnumerable<INode> nodes = useINode ? root.DepthFirst() : root.DepthFirst(n => n.Children);
+                var visited = new List<INode>();
+                var error = Assert.Throws<InvalidOperationException>(() =>
+                {
+                    foreach (var node in nodes)
+                    {
+                        visited.Add(node);
+                        if (node == leaf) break;
+                    }
+                }, context);
+
+                Assert.AreSame(first, error, context);
+                StringAssert.Contains("TrackingEnumerator.Dispose", error.StackTrace, context);
+                CollectionAssert.AreEqual(
+                    failMoveNext ? new[] { root, child, inner } : new[] { root, child, inner, leaf },
+                    visited, context);
+                CollectionAssert.AreEqual(new[] { "inner", "child", "root" }, disposed, context);
+                foreach (var node in new[] { root, child, inner })
+                    Assert.AreEqual(1, node.Children.DisposeCount, $"{context}, {node.Name}");
+                Assert.AreEqual(0, leaf.Children.EnumeratorCount, context);
+                Assert.AreEqual(0, sibling.Children.EnumeratorCount, context);
+            }
         }
 
         [Test]
