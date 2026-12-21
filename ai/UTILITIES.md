@@ -148,9 +148,11 @@ double q = Quasi.QuasiHaltonWithIndex(2, 0.123);
 - `DescendentsAndSelf()` and `Descendents()` (spelling in code is `Descendents`)
 
 `ComputeDepth()` treats leaves as depth zero and enumerates each node's
-`SubNodes` sequence once. `DepthFirst()` is iterative preorder traversal; it
-owns each child enumerator and disposes it after exhaustion, early termination,
-or traversal failure.
+`SubNodes` sequence once. `DepthFirst()` is lazy, iterative preorder traversal.
+It disposes each child enumerator on exhaustion. On early termination or
+failure it disposes all remaining enumerators once, innermost first, even if
+one throws. The first exception from this cleanup is rethrown with its original
+stack trace after cleanup; otherwise any pending traversal exception propagates.
 
 ## Path Utilities
 

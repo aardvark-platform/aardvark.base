@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace Aardvark.VRVis
 {
@@ -10,7 +11,10 @@ namespace Aardvark.VRVis
         /// </summary>
         /// <remarks>
         /// The traversal owns every child enumerator obtained from <paramref name="subNodes"/>
-        /// and disposes it after exhaustion or when enumeration stops early or fails.
+        /// and disposes it on exhaustion. On early termination or failure, it disposes all
+        /// remaining enumerators once, innermost first, even if a disposal throws.
+        /// The first exception from this cleanup takes precedence over any pending traversal
+        /// exception and is rethrown with its original stack trace after cleanup.
         /// </remarks>
         public static IEnumerable<T> DepthFirst<T>(
             this T self,
@@ -41,9 +45,29 @@ namespace Aardvark.VRVis
             }
             finally
             {
-                while (stack.Count > 0)
-                    stack.Pop().Dispose();
+                if (stack.Count > 0)
+                    DisposeRemaining(stack);
             }
+        }
+
+        private static void DisposeRemaining<T>(Stack<IEnumerator<T>> stack)
+        {
+            ExceptionDispatchInfo firstFailure = null;
+            do
+            {
+                var enumerator = stack.Pop();
+                try
+                {
+                    enumerator.Dispose();
+                }
+                catch (Exception e)
+                {
+                    firstFailure ??= ExceptionDispatchInfo.Capture(e);
+                }
+            }
+            while (stack.Count > 0);
+
+            firstFailure?.Throw();
         }
 
         public static IEnumerable<T> BreadthFirst<T>(
