@@ -3,13 +3,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Jobs;
 
 namespace Aardvark.Base.Benchmarks.Geometry
 {
     // AUTO GENERATED CODE - DO NOT CHANGE!
 
-    [SimpleJob(RuntimeMoniker.Net80)]
     [MemoryDiagnoser]
     public class BresenhamLineIteratorInt32
     {
@@ -219,7 +217,6 @@ namespace Aardvark.Base.Benchmarks.Geometry
             }
         }
     }
-    [SimpleJob(RuntimeMoniker.Net80)]
     [MemoryDiagnoser]
     public class BresenhamLineIteratorInt64
     {

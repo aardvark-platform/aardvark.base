@@ -50,8 +50,13 @@ dotnet run -c Release --project src/Tests/Aardvark.Base.Benchmarks -- \
   --exporters json
 ```
 
-The generated .NET 8 fixtures retain the exact pre-change iterator from
-`cc2c3ebd` and call the actual corrected public APIs. Both subjects pass their
+Both generated fixtures follow the benchmark project's target. Pinning the job
+to .NET 8 made the generated harness unable to reference the `net10.0` project
+(`NU1201`). Check that the run **executes** 34 cases per precision on .NET 10;
+discovery alone still listed all 68 cases with the incompatible harness.
+
+`Baseline` retains the exact pre-change iterator from `cc2c3ebd`. `PublicApi`
+calls the corrected iterator. Both read the same endpoint arrays, pass their
 `IEnumerable` to the same non-inlined consumer and accumulate scalar coordinate
 checksums. The consumer neither materializes output nor adds an iterator layer.
 Each invocation traverses 32 precomputed directed lines; BenchmarkDotNet reports
@@ -83,16 +88,46 @@ latencies do not represent equal amounts of work. Retain these rows and actual
 point counts; do not claim that incorrect old output is an equivalent-result
 performance comparison or use it to conceal an ordinary-path regression.
 
-## Current isolated results
+## .NET 10 results
 
-.NET 8.0.26, Release, matched affinity and input batches. All 68 measurements for
-the current kernel completed: a 20-case screening run followed by the remaining
-48 cases, using the same eight warmups and sixteen 500 ms target iterations.
-Four multimodality advisories remain; these are not warning-free acceptance runs.
-The [CSV](BresenhamLineIterator.csv) retains confidence intervals, deviations,
-point counts, latency, throughput, allocations and earlier contradictory evidence.
+The [CSV](BresenhamLineIterator.csv) contains all 68 Release measurements on
+.NET 10.0.12 under `net10-v4`. Both precisions ran at normal priority with
+the same CPU affinity. Of the 26 equal-output comparisons, 21 had higher mean
+throughput, including all 12 long-line workloads (+4.4% to +25.1%). Five had
+lower throughput:
 
-The clearest blocker is the valid **Int64 ShortHalfTie** comparison:
+| Precision | Workload | Baseline ns/line | Public API ns/line | Throughput change |
+| --- | --- | ---: | ---: | ---: |
+| Int32 | ShortHalfTie | 57.784 ± 1.760 | 58.445 ± 1.912 | −1.13% |
+| Int32 | ShortHorizontal | 52.884 ± 1.394 | 55.257 ± 1.490 | −4.29% |
+| Int32 | ShortShallow | 52.884 ± 1.755 | 56.897 ± 1.551 | −7.05% |
+| Int64 | ShortHalfTie | 65.060 ± 3.927 | 70.499 ± 4.074 | −7.71% |
+| Int64 | Singleton | 24.212 ± 1.426 | 25.050 ± 1.522 | −3.35% |
+
+Throughput change is `100 × (baseline mean / public API mean − 1)`. The ± values
+are individual 99.9% confidence half-widths, not intervals on the difference.
+Only Int32 `ShortShallow` has non-overlapping intervals among the five losses.
+Overlap does not establish equivalence. BenchmarkDotNet flagged seven potentially
+multimodal distributions and excluded 23 upper outliers across the matrix; `N`
+is the retained count. Including all 16 iterations leaves the same five losses.
+
+Reported allocations fell from 104 to 96 B/line for Int32 and 176 to 168 B/line
+for Int64 across all workloads. These savings do not clear the throughput block.
+All 32 baseline lines in each extreme batch differed from the expected prefix,
+even when batch checksums agreed. None enters the 26 comparisons above.
+
+## Historical .NET 8 results
+
+The following table covers .NET 8.0.26, Release, with matched affinity and input
+batches (`screen-v4` and `remaining-v4` in the CSV). Seven ordinary comparisons
+changed direction between the .NET 8 and .NET 10 runs. Do not pool the results
+or attribute the differences to the runtime alone. The 20-case screen and
+remaining 48 cases used the same eight warmups and sixteen 500 ms target
+iterations. BenchmarkDotNet flagged four potentially multimodal distributions.
+The CSV retains confidence intervals, deviations, point counts, latency,
+throughput, allocations and earlier contradictory evidence.
+
+The clearest historical blocker was **Int64 ShortHalfTie**:
 **63.378 -> 76.398 ns**, with 99.9% confidence half-widths **2.195 / 1.670 ns**.
 That is a 20.5% latency increase / 17.0% throughput decrease. Other losing rows
 also remain visible. The noisy Int32 short half-tie measurement is not used to
@@ -154,8 +189,8 @@ An attempted reduction of all four coordinate locals by mutating the working
 vector parameter passed the tests but substantially regressed traversal. The
 warmed 32-bit long diagonal case measured **9.385 to 30.600 microseconds** and
 long steep **8.742 to 29.816 microseconds**. That variant was rejected and its
-run stopped after the regression was established; its partial raw measurements
-are retained. A subsequent endpoint-only state reduction passed Release tests,
+run stopped after the regression was established; the CSV retains its partial
+aggregates. A subsequent endpoint-only state reduction passed Release tests,
 but supplementary isolated F# probes still showed short half-tie losses (32-bit
 102.11 to 111.66 ns; 64-bit 103.40 to 119.54 ns). Those probes are diagnostic,
 not BenchmarkDotNet acceptance results. The current variant restores all scalar

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Jobs;
 
 namespace Aardvark.Base.Benchmarks.Geometry
 {
@@ -14,7 +13,6 @@ namespace Aardvark.Base.Benchmarks.Geometry
     //# var vector = wide ? "V2l" : "V2i";
     //# var bits = wide ? "64" : "32";
     //# var large = wide ? "6000000000000000000L" : "1500000000";
-    [SimpleJob(RuntimeMoniker.Net80)]
     [MemoryDiagnoser]
     public class BresenhamLineIteratorInt__bits__
     {
