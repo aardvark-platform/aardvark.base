@@ -5,6 +5,45 @@ open FsCheck.NUnit
 open Aardvark.Base
 open System.Collections.Generic
 
+module SortedListTests =
+
+    open NUnit.Framework
+
+    let private nonEmptyInputs =
+        let evens = [ 0 .. 2 .. 256 ]
+        [ [ 4; 2; 6; 4 ]
+          [ 2 ]
+          evens
+          List.rev evens
+          [ 0 .. 4 .. 256 ] @ [ 2 .. 4 .. 254 ] ]
+
+    [<Test>]
+    let ``[SortedList] Removal matches Set and preserves the input`` () =
+        for values in [] :: nonEmptyInputs do
+            let source = SortedList.ofList values
+            let expected = Set.ofList values
+            let original = Set.toArray expected
+            let upper = List.fold max 0 values + 1
+            for key in -1 .. upper do
+                let context = sprintf "values=%A, key=%d" values key
+                let result = SortedList.remove key source
+                let remaining = Set.remove key expected |> Set.toArray
+                Assert.That(SortedList.toArray result, Is.EqualTo(remaining), context)
+                Assert.That(SortedList.toArray source, Is.EqualTo(original), context)
+                if not (Set.contains key expected) then
+                    Assert.That(result, Is.SameAs(source), context)
+
+    [<Test>]
+    let ``[SortedList] Removing the maximum twice reuses the first result`` () =
+        for values in nonEmptyInputs do
+            let key = List.max values
+            let context = sprintf "values=%A, key=%d" values key
+            let once = SortedList.ofList values |> SortedList.remove key
+            let twice = SortedList.remove key once
+            let remaining = Set.ofList values |> Set.remove key |> Set.toArray
+            Assert.That(SortedList.toArray twice, Is.EqualTo(remaining), context)
+            Assert.That(twice, Is.SameAs(once), context)
+
 module Map =
 
     type Key =

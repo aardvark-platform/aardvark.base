@@ -895,11 +895,11 @@ module SortedList =
                 else
                     { root = FingerTreeNode.concatWithMiddle mm split.left [v; split.value] split.right}
                 
+    /// Removes the value if present, otherwise returns the original list.
     let remove (v : 'a) (l : SortedList<'a>) =
         let ov = Some v
         match FingerTreeNode.trySplit mm (fun i -> i >= ov) l.root with
-            | Left -> { root = FingerTreeNode.prepend mm v l.root }
-            | Right -> { root = FingerTreeNode.append mm v l.root }
+            | Left | Right -> l
             | Inside split ->
                 if cmp.Compare(v, split.value) = 0 then 
                     { root = FingerTreeNode.concatWithMiddle mm split.left [] split.right}
