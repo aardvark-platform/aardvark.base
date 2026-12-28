@@ -8,6 +8,49 @@ namespace Aardvark.Tests
     public class CameraProjectionTests
     {
         [Test]
+        public static void OrthoUnprojectKeepsXYThroughBothClippingPlanes()
+        {
+            var projections = new[]
+            {
+                new CameraProjectionOrtho(-2, 2, -1, 1, 0.5, 8),
+                new CameraProjectionOrtho(-1, 3, -3, 1, 0.5, 8)
+            };
+
+            foreach (var projection in projections)
+            foreach (var near in new[] { 0.5, 2.0 })
+            {
+                projection.Near = near;
+                var window = projection.ClippingWindow;
+                foreach (var xy in new[] { V2d.Zero, window.Min, window.Max, new V2d(0.75, -0.5) })
+                {
+                    var context = $"window={window}, near={near}, xy={xy}";
+                    var ndc = projection.TransformPos(new V3d(xy, -near)).Position.XY;
+                    var line = projection.Unproject(new Ndc2d(ndc));
+                    var ray = projection.Unproject(xy);
+
+                    Assert.That(ray.Origin, Is.EqualTo(new V3d(xy, 0)), context);
+                    Assert.That(ray.GetPointOnRay(1), Is.EqualTo(line.P0), context);
+                    Assert.That(ray.GetPointOnRay(projection.Far / near), Is.EqualTo(line.P1), context);
+                    Assert.That(ray.Direction, Is.EqualTo(new V3d(0, 0, -near)), context);
+                    foreach (var t in new[] { 2.0, 3.0 })
+                        Assert.That(projection.TransformPos(ray.GetPointOnRay(t)).Position.XY, Is.EqualTo(ndc), $"{context}, t={t}");
+                }
+            }
+        }
+
+        [Test]
+        public static void PerspectiveUnprojectStartsAtTheCameraOrigin()
+        {
+            var projection = new CameraProjectionPerspective(-1, 3, -3, 1, 0.5, 8);
+            var line = projection.Unproject(new Ndc2d(0, 0));
+            var ray = projection.Unproject(line.P0.XY);
+
+            Assert.That(ray.Origin, Is.EqualTo(V3d.Zero));
+            Assert.That(ray.GetPointOnRay(1), Is.EqualTo(line.P0));
+            Assert.That(ray.GetPointOnRay(projection.Far / projection.Near), Is.EqualTo(line.P1));
+        }
+
+        [Test]
         public static void OrthoClippingWindowRejectsInvalidValue()
         {
             var projection = new CameraProjectionOrtho(-1.0, 1.0, -1.0, 1.0, 0.1, 10.0);

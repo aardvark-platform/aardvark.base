@@ -18,8 +18,12 @@ namespace Aardvark.Base
 
         public IEvent<Trafo3d> ProjectionTrafos => m_trafoChanges;
 
+        /// <summary>
+        /// Returns a camera-space ray from (x, y, 0) along negative Z.
+        /// Its direction is scaled so that t = 1 reaches the near plane and t = Far / Near reaches the far plane.
+        /// </summary>
         public Ray3d Unproject(V2d xyOnNearPlane)
-            => new Ray3d(new V3d(xyOnNearPlane, 0.0), new V3d(xyOnNearPlane, -m_box.Min.Z));
+            => new Ray3d(new V3d(xyOnNearPlane, 0.0), new V3d(0.0, 0.0, -Near));
 
         public void SetClippingParams(double left, double right, double bottom, double top, double near, double far)
         {
