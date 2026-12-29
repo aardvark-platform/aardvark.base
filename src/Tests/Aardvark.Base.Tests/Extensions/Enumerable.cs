@@ -930,6 +930,67 @@ namespace Aardvark.Tests.Extensions
         }
 
         [Test]
+        public static void RankedIndicesSelectAvailableValuesInOnePass()
+        {
+            var inputs = new[]
+            {
+                Array.Empty<int>(), new[] { 5 }, new[] { 4, 1, 4, 1, 4, 1 },
+                Enumerable.Range(0, 257).Select(i => i * 73 % 257).ToArray()
+            };
+
+            foreach (var values in inputs)
+            foreach (var n in new[] { 0, 1, 3, 128, 4096, int.MaxValue })
+            foreach (var singleUse in new[] { false, true })
+            {
+                void Check(Func<IEnumerable<int>, int, IEnumerable<ComparableIndexedValue<int>>> select,
+                           bool largest, bool ordered)
+                {
+                    var context = $"{select.Method.Name}, length={values.Length}, n={n}, singleUse={singleUse}";
+                    var tracked = Track(values);
+                    IEnumerable<int> source = singleUse ? new SingleUseEnumerable<int>(tracked) : values;
+                    var result = select(source, n).ToArray();
+                    var expected = (largest ? values.OrderByDescending(x => x) : values.OrderBy(x => x))
+                        .Take(n).Reverse().ToArray();
+                    var actual = result.Select(x => x.Value);
+                    if (!ordered) actual = largest ? actual.OrderBy(x => x) : actual.OrderByDescending(x => x);
+
+                    CollectionAssert.AreEqual(expected, actual, context);
+                    CollectionAssert.AllItemsAreUnique(result.Select(x => x.Index), context);
+                    foreach (var item in result)
+                        Assert.That(item.Value, Is.EqualTo(values[item.Index]), context);
+                    Assert.That(tracked.EnumeratorCount, Is.EqualTo(singleUse && n > 0 ? 1 : 0), context);
+                    Assert.That(tracked.DisposeCount, Is.EqualTo(tracked.EnumeratorCount), context);
+                }
+
+                Check(ListFun.NLargestIndices, true, false);
+                Check(ListFun.NLargestIndicesAscending, true, true);
+                Check(ListFun.NSmallestIndices, false, false);
+                Check(ListFun.NSmallestIndicesDescending, false, true);
+            }
+        }
+
+        [Test]
+        public static void RankedIndicesDoNotReserveTheEntireOversizedLimit()
+        {
+            const int n = 4096;
+            var values = new[] { 3, 1, 2 };
+            foreach (var source in new IEnumerable<int>[] { values, values.ToList(), values.Where(_ => true) })
+            {
+                var context = $"source={source.GetType()}, n={n}";
+                Assert.That(source.NLargestIndices(n).Capacity, Is.LessThan(n), context);
+                Assert.That(source.NSmallestIndices(n).Capacity, Is.LessThan(n), context);
+            }
+        }
+
+        [Test]
+        public static void RankedIndicesPreserveHeapTieOrderAtTheCutoff()
+        {
+            var values = new[] { 4, 1, 4, 1, 4, 1 };
+            CollectionAssert.AreEqual(new[] { 2, 0 }, values.NLargestIndicesAscending(2).Select(x => x.Index));
+            CollectionAssert.AreEqual(new[] { 3, 1 }, values.NSmallestIndicesDescending(2).Select(x => x.Index));
+        }
+
+        [Test]
         public static void NLargestIndicesThrowsForNullSource()
         {
             IEnumerable<int> source = null;

@@ -280,6 +280,21 @@ namespace Aardvark.Base
 
         #region Heap
 
+        private static int RankedIndexCapacity<T>(IEnumerable<T> values, int n)
+        {
+            if (n == 0) return 0;
+
+            // Replacements enqueue before dequeuing. For unknown lengths, start
+            // with room for up to 32 selections and one replacement, then grow.
+            int count = values switch
+            {
+                ICollection<T> collection => collection.Count,
+                IReadOnlyCollection<T> collection => collection.Count,
+                _ => 32 + 1
+            };
+            return n < count ? n + 1 : count;
+        }
+
         public static IEnumerable<ComparableIndexedValue<T>> NLargestIndicesAscending<T>(
                 this IEnumerable<T> values, int n)
             where T : IComparable<T>
@@ -293,7 +308,7 @@ namespace Aardvark.Base
         {
             if (values is null) throw new ArgumentNullException(nameof(values));
             if (n < 0) throw new ArgumentOutOfRangeException(nameof(n));
-            var list = new List<ComparableIndexedValue<T>>(n + 1);
+            var list = new List<ComparableIndexedValue<T>>(RankedIndexCapacity(values, n));
             if (n == 0) return list;
             int i = 0;
             foreach (var v in values)
@@ -324,7 +339,7 @@ namespace Aardvark.Base
         {
             if (values is null) throw new ArgumentNullException(nameof(values));
             if (n < 0) throw new ArgumentOutOfRangeException(nameof(n));
-            var list = new List<ComparableIndexedValue<T>>(n + 1);
+            var list = new List<ComparableIndexedValue<T>>(RankedIndexCapacity(values, n));
             if (n == 0) return list;
             int i = 0;
             foreach (var v in values)
