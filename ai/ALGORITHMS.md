@@ -88,7 +88,8 @@ new BbTree(Box3d[] boundingBoxes, BbTree.BuildFlags flags = BbTree.BuildFlags.De
 
 Useful members:
 
-- `NodeCount`
+- `NodeCount` counts internal nodes, not leaves or reserved slots. Use `[0, NodeCount)`
+  for `GetLeft(i)` and `GetRight(i)`: grouped leaves can leave unused capacity in the arrays.
 - `Box3d`
 - `IndexArray`
 - `LeafArray`

@@ -59,7 +59,7 @@ namespace Aardvark.Base
             if (count > 1)
             {
                 m_boxes = boundingBoxes;
-                m_nodeCount = count - 1;
+                var nodeCapacity = count - 1;
                 var createParams = new InParams
                 {
                     LeafLimit = Fun.Max(1, (int)(buildFlags & BuildFlags.LeafLimitMask) >> 4),
@@ -72,17 +72,18 @@ namespace Aardvark.Base
                 if (createParams.LeafLimit > 1)
                     m_leafArray = new int[2 * count];
 
-                m_indexArray = new int[2 * m_nodeCount];
+                m_indexArray = new int[2 * nodeCapacity];
                 if ((buildFlags & BuildFlags.CreateCombinedArray) != 0)
-                    m_combinedBoxArray = new Box3dAndFlags[m_nodeCount];
+                    m_combinedBoxArray = new Box3dAndFlags[nodeCapacity];
                 if ((buildFlags & BuildFlags.CreateBoxArrays) != 0)
                 {
-                    m_leftBoxArray = new Box3d[m_nodeCount];
-                    m_rightBoxArray = new Box3d[m_nodeCount];
+                    m_leftBoxArray = new Box3d[nodeCapacity];
+                    m_rightBoxArray = new Box3d[nodeCapacity];
                 }
                 m_box = new Box3d(createParams.BbArray);
 
                 Create(createParams, new int[count].SetByIndex(i => i), 0, count, m_box);
+                m_nodeCount = createParams.NodeCount;
                 if (createParams.LeafLimit > 1)
                     m_leafArray = m_leafArray.Copy(createParams.LeafCount);
             }
@@ -100,7 +101,13 @@ namespace Aardvark.Base
 
         public int[] IndexArray { get { return m_indexArray; } }
         public int[] LeafArray { get { return m_leafArray; } }
+
+        /// <summary>
+        /// Number of internal nodes. Only indices in [0, NodeCount) are populated,
+        /// even when the backing arrays have room for more nodes.
+        /// </summary>
         public int NodeCount { get { return m_nodeCount; } }
+
         public Box3d Box3d { get { return m_box; } }
         public Box3d[] Boxes { get { return m_boxes; } }
         public Box3d[] LeftBoxArray { get { return m_leftBoxArray; } }
